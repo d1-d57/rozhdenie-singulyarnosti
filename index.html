@@ -4224,11 +4224,33 @@ function hideAudioHint() {
   if (activeAudioHint) activeAudioHint.hidden = true;
   activeAudioHint = undefined;
 }
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') hideAudioHint();
+});
+const noHover = window.matchMedia('(hover: none)');
 
 document.querySelectorAll('.audio-replika').forEach((clip) => {
   const recording = clip.querySelector('audio');
   const button = clip.querySelector('button');
   const hint = clip.querySelector('.audio-podskazka');
+  let pressedOnTouch = false;
+
+  function showHint() {
+    hideAudioHint();
+    activeAudioHint = hint;
+    hint.hidden = false;
+    hint.classList.toggle(
+      'snizu',
+      clip.parentElement.getBoundingClientRect().top < hint.getBoundingClientRect().height + 8,
+    );
+  }
+  function closeHintAfterLeaving() {
+    if (activeAudioHint !== hint) return;
+    clearTimeout(audioHintTimer);
+    audioHintTimer = setTimeout(() => {
+      if (!button.matches(':hover, :focus-visible') && !hint.matches(':hover')) hideAudioHint();
+    }, 180);
+  }
   function setLabel() {
     const text = recording.paused ? 'Послушать' : 'Пауза';
     button.setAttribute('aria-label', text + ' — ' + button.dataset.label);
@@ -4237,18 +4259,35 @@ document.querySelectorAll('.audio-replika').forEach((clip) => {
   recording.addEventListener('play', setLabel);
   recording.addEventListener('pause', setLabel);
   recording.addEventListener('ended', setLabel);
-  button.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && activeAudioHint === hint) hideAudioHint();
+  button.addEventListener('pointerdown', (event) => {
+    pressedOnTouch = event.pointerType === 'touch';
   });
-  button.addEventListener('click', async () => {
-    hideAudioHint();
-    activeAudioHint = hint;
-    hint.hidden = false;
-    hint.classList.toggle(
-      'snizu',
-      clip.parentElement.getBoundingClientRect().top < hint.getBoundingClientRect().height + 8,
-    );
-    audioHintTimer = setTimeout(hideAudioHint, 2800);
+  button.addEventListener('pointercancel', () => {
+    pressedOnTouch = false;
+  });
+  button.addEventListener('pointerenter', (event) => {
+    if (event.pointerType !== 'touch') showHint();
+  });
+  button.addEventListener('pointerleave', (event) => {
+    if (event.pointerType !== 'touch') closeHintAfterLeaving();
+  });
+  hint.addEventListener('pointerenter', (event) => {
+    if (event.pointerType !== 'touch') clearTimeout(audioHintTimer);
+  });
+  hint.addEventListener('pointerleave', (event) => {
+    if (event.pointerType !== 'touch') closeHintAfterLeaving();
+  });
+  button.addEventListener('focus', () => {
+    if (button.matches(':focus-visible')) showHint();
+  });
+  button.addEventListener('blur', closeHintAfterLeaving);
+  button.addEventListener('click', async (event) => {
+    const fromTouch = event.pointerType === 'touch' || (event.detail > 0 && (pressedOnTouch || noHover.matches));
+    pressedOnTouch = false;
+    if (fromTouch) {
+      showHint();
+      audioHintTimer = setTimeout(hideAudioHint, 2800);
+    }
     if (!recording.paused) {
       recording.pause();
       return;
